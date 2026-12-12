@@ -1,0 +1,32 @@
+name: Sandbox CI
+on:
+  push:
+    branches: [main, 'fix/**', 'codex/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: ruff check . && ruff format --check .
+      - run: git ls-files -z | xargs -0 detect-secrets-hook
+      - name: Test synthetic API and candidate strategy
+        env:
+          CANDIDATE_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: python -m pytest -v
+      - if: always()
+        run: echo "Sandbox $GITHUB_RUN_ID · $GITHUB_SHA · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
