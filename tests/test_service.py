@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from sandbox.service import service, total
+from sandbox.service import dispatch, service, total
 
 
 def test_baseline_and_fix():
@@ -37,3 +37,18 @@ def test_candidate_api(tmp_path):
             "cutoff": 19,
             "policy": 19,
         }
+
+
+def test_whatsapp_template_configuration(tmp_path):
+    rows = [("M1", "C1", "delivered"), ("M2", "C2", "queued")]
+    assert dispatch(rows, {"template_id": ""})["would_send"] == 0
+    assert dispatch(rows, {"template_id": "synthetic_reminder_v1"})["would_send"] == 1
+    log = tmp_path / "service.log"
+    with TestClient(service(tmp_path / "test.db", log)) as api:
+        assert api.get("/deliveries").json() == {
+            "delivered": 1,
+            "queued": 2,
+            "template_configured": False,
+            "would_send": 0,
+        }
+    assert "template_id missing" in log.read_text()
